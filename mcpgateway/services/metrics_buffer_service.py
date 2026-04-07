@@ -22,7 +22,23 @@ from typing import Deque, Optional
 from mcpgateway.config import settings
 from mcpgateway.db import A2AAgentMetric, fresh_db_session, PromptMetric, ResourceMetric, ServerMetric, ToolMetric
 
+# Third-Party
+from sqlalchemy import create_engine, insert
+
 logger = logging.getLogger(__name__)
+
+
+def _is_postgresql() -> bool:
+    """Check if the database backend is PostgreSQL.
+
+    Returns:
+        True if using PostgreSQL, False for SQLite or other databases.
+    """
+    try:
+        engine = create_engine(settings.database_url)
+        return engine.dialect.name == "postgresql"
+    except Exception:
+        return False
 
 
 @dataclass
@@ -580,6 +596,9 @@ class MetricsBufferService:
     ) -> None:
         """Write buffered metrics to database (runs in thread).
 
+        Uses multi-row INSERT for PostgreSQL (single statement with multiple VALUES),
+        falls back to bulk_insert_mappings for other databases.
+
         Args:
             tool_metrics: List of buffered tool metrics to write.
             resource_metrics: List of buffered resource metrics to write.
@@ -587,72 +606,78 @@ class MetricsBufferService:
             server_metrics: List of buffered server metrics to write.
             a2a_agent_metrics: List of buffered A2A agent metrics to write.
         """
+        use_multivalue = _is_postgresql()
+
         try:
             with fresh_db_session() as db:
                 # Bulk insert tool metrics
                 if tool_metrics:
-                    db.bulk_insert_mappings(
-                        ToolMetric,
-                        [
-                            {
-                                "tool_id": m.tool_id,
-                                "timestamp": m.timestamp,
-                                "response_time": m.response_time,
-                                "is_success": m.is_success,
-                                "error_message": m.error_message,
-                            }
-                            for m in tool_metrics
-                        ],
-                    )
+                    data = [
+                        {
+                            "tool_id": m.tool_id,
+                            "timestamp": m.timestamp,
+                            "response_time": m.response_time,
+                            "is_success": m.is_success,
+                            "error_message": m.error_message,
+                        }
+                        for m in tool_metrics
+                    ]
+                    if use_multivalue:
+                        db.execute(insert(ToolMetric).values(data))
+                    else:
+                        db.bulk_insert_mappings(ToolMetric, data)
 
                 # Bulk insert resource metrics
                 if resource_metrics:
-                    db.bulk_insert_mappings(
-                        ResourceMetric,
-                        [
-                            {
-                                "resource_id": m.resource_id,
-                                "timestamp": m.timestamp,
-                                "response_time": m.response_time,
-                                "is_success": m.is_success,
-                                "error_message": m.error_message,
-                            }
-                            for m in resource_metrics
-                        ],
-                    )
+                    data = [
+                        {
+                            "resource_id": m.resource_id,
+                            "timestamp": m.timestamp,
+                            "response_time": m.response_time,
+                            "is_success": m.is_success,
+                            "error_message": m.error_message,
+                        }
+                        for m in resource_metrics
+                    ]
+                    if use_multivalue:
+                        db.execute(insert(ResourceMetric).values(data))
+                    else:
+                        db.bulk_insert_mappings(ResourceMetric, data)
 
                 # Bulk insert prompt metrics
                 if prompt_metrics:
-                    db.bulk_insert_mappings(
-                        PromptMetric,
-                        [
-                            {
-                                "prompt_id": m.prompt_id,
-                                "timestamp": m.timestamp,
-                                "response_time": m.response_time,
-                                "is_success": m.is_success,
-                                "error_message": m.error_message,
-                            }
-                            for m in prompt_metrics
-                        ],
-                    )
+                    data = [
+                        {
+                            "prompt_id": m.prompt_id,
+                            "timestamp": m.timestamp,
+                            "response_time": m.response_time,
+                            "is_success": m.is_success,
+                            "error_message": m.error_message,
+                        }
+                        for m in prompt_metrics
+                    ]
+                    if use_multivalue:
+                        db.execute(insert(PromptMetric).values(data))
+                    else:
+                        db.bulk_insert_mappings(PromptMetric, data)
 
                 # Bulk insert A2A agent metrics
                 if a2a_agent_metrics:
-                    db.bulk_insert_mappings(
-                        A2AAgentMetric,
-                        [
-                            {
-                                "a2a_agent_id": m.a2a_agent_id,
-                                "timestamp": m.timestamp,
-                                "response_time": m.response_time,
-                                "is_success": m.is_success,
-                                "interaction_type": m.interaction_type,
-                                "error_message": m.error_message,
-                            }
-                            for m in a2a_agent_metrics
-                        ],
-                    )
+                    data = [
+                        {
+                            "a2a_agent_id": m.a2a_agent_id,
+                            "timestamp": m.timestamp,
+                            "response_time": m.response_time,
+                            "is_success": m.is_success,
+                            "interaction_type": m.interaction_type,
+                            "error_message": m.error_message,
+                        }
+                        for m in a2a_agent_metrics
+                    ]
+                    if use_multivalue:
+                        db.execute(insert(A2AAgentMetric).values(data))
+                    else:
+                        db.bulk_insert_mappings(A2AAgentMetric, data)
 
                 db.commit()
 
@@ -668,19 +693,20 @@ class MetricsBufferService:
         if server_metrics:
             try:
                 with fresh_db_session() as db:
-                    db.bulk_insert_mappings(
-                        ServerMetric,
-                        [
-                            {
-                                "server_id": m.server_id,
-                                "timestamp": m.timestamp,
-                                "response_time": m.response_time,
-                                "is_success": m.is_success,
-                                "error_message": m.error_message,
-                            }
-                            for m in server_metrics
-                        ],
-                    )
+                    data = [
+                        {
+                            "server_id": m.server_id,
+                            "timestamp": m.timestamp,
+                            "response_time": m.response_time,
+                            "is_success": m.is_success,
+                            "error_message": m.error_message,
+                        }
+                        for m in server_metrics
+                    ]
+                    if use_multivalue:
+                        db.execute(insert(ServerMetric).values(data))
+                    else:
+                        db.bulk_insert_mappings(ServerMetric, data)
                     db.commit()
             except Exception as e:
                 logger.error(f"Failed to flush server metrics to database: {e}", exc_info=True)

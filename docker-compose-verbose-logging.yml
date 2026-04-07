@@ -677,6 +677,7 @@ services:
     volumes:
       # - pgdata:/var/lib/postgresql/data
       - pgdata:/var/lib/postgresql  # Enable for postgres 18+
+      - ./docker/postgres/init-db:/docker-entrypoint-initdb.d:ro
     networks: [mcpnet]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER"]
